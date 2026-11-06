@@ -46,7 +46,7 @@ function clientsView() {
   )
 }
 function productsView() {
-  const showCommission = user.perfil !== 'comercial'
+  const showCommission = !D.commercialScope(user)
   return searchableList('products', 'Buscar por nome, código ou categoria', 
     intro(
       'Produtos e preços liberados',
@@ -438,7 +438,7 @@ function samplesView() {
     intro(
       'Amostras · Qualidade',
       'Produção técnica fora do fluxo comercial, com ficha, fórmula, estoque e despacho rastreados.',
-      user.perfil === 'qualidade'
+      D.hasProfile(user, 'qualidade', 'administrador')
         ? actionButton('Nova amostra', 'newSample', '', true)
         : ''
     ) +
@@ -481,7 +481,7 @@ function sampleView(id) {
   if (order.tipo !== 'amostra') throw new Error('Pedido não é uma amostra.')
   const ops = state.ordens.filter(op => op.pedidoId === id),
     stock = D.orderStockAvailability(state, order),
-    canOperateSamples = ['administrador', 'qualidade'].includes(user.perfil)
+    canOperateSamples = D.hasProfile(user, ...['administrador', 'qualidade'])
   let actions = btn('Gerar ficha técnica', 'technicalSheet', id)
   if (canOperateSamples && order.status === 'amostra' && !ops.length)
     actions += stock.available
@@ -868,54 +868,23 @@ function labelsView() {
     )
   )
 }
+let reportMonth = D.today().slice(0,7)
 function reportData() {
-  const commercial = [
-    'administrador',
-    'diretor',
-    'comercial',
-    'financeiro',
-    'fiscal'
-  ].includes(user.perfil)
-  return commercial
-    ? {
-        headers: ['Pedido', 'Cliente', 'Etapa', 'Valor (R$)'],
-        rows: orders().map(o => [
-          o.numero,
-          o.clienteNome,
-          D.stage(state, o),
-          (D.orderTotal(o) / 100).toFixed(2)
-        ])
-      }
-    : {
-        headers: ['OP', 'Produto', 'Status', 'Produzido (kg)'],
-        rows: state.ordens.map(x => [
-          x.numero,
-          x.produtoNome,
-          D.labels[x.status],
-          x.quantidadeProduzida * x.pesoKg
-        ])
-      }
+  const report=D.monthlyReports(state,user,reportMonth)
+  return {headers:['Mês','Relatório','Registro (colunas identificadas)'],rows:report.cards.flatMap(card=>card.rows.map(row=>[report.month,card.title,row.map((value,index)=>card.headers[index]+': '+String(value??'')).join(' | ')]))}
 }
 function reportsView() {
-  const data = reportData()
-  return (
-    intro(
-      'Relatórios da demonstração',
-      'Os dados seguem o recorte de acesso do perfil.',
-      btn('Exportar CSV deste recorte', 'exportCsv')
-    ) +
-    panel(
-      'Visão consolidada',
-      table(
-        data.headers,
-        data.rows.map(r => r.map(esc))
-      )
-    ) +
-    notice(
-      'Exportação sem custos ou fórmulas. Relatórios avançados, filtros por período e indicadores de capacidade não são simulados.'
-    )
-  )
+  const report=D.monthlyReports(state,user,reportMonth)
+  return intro('Conferência mensal','Confira eventos, valores e responsáveis por competência. Cada card informa a regra de apuração.',btn('Exportar detalhes do mês','exportCsv'))+
+    `<div class="report-period"><label>Mês de referência <input id="reportMonth" type="month" value="${esc(reportMonth)}" required></label><span class="muted">Ano e mês completos · mesmos filtros no CSV</span></div>`+
+    `<div class="monthly-report-grid">${report.cards.map(card=>`<article class="monthly-report-card"><h2>${esc(card.title)}</h2><p class="muted">${esc(card.note)}</p><div class="report-metrics">${card.metrics.map(([label,value])=>`<div><strong>${esc(value)}</strong><span>${esc(label)}</span></div>`).join('')}</div><details><summary>Conferir registros (${card.rows.length})</summary>${card.rows.length?table(card.headers,card.rows.map(row=>row.map(esc))):'<p class="muted">Nenhum registro neste mês.</p>'}</details></article>`).join('')}</div>`+
+    notice('Dados demonstrativos. Situações atuais são identificadas como tal; o protótipo não reconstrói saldos históricos nem substitui fechamento contábil. Sem custos, fórmulas ou senhas na exportação.')
 }
+if (typeof document !== 'undefined') document.addEventListener('change',event=>{
+  if(event.target.id!=='reportMonth')return
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)){event.target.value=reportMonth;return}
+  reportMonth=event.target.value;render()
+})
 function auditView() {
   return (
     intro(
@@ -932,7 +901,7 @@ function auditView() {
           .map(a => [
             fmtTime(a.data),
             esc(a.usuario),
-            esc(D.profiles[a.perfil].label),
+            esc(D.profileLabels(a)),
             esc(actionNames[a.acao] || a.acao),
             esc(a.entidade),
             btn('Antes / depois', 'auditDetails', a.id)
@@ -945,20 +914,19 @@ function usersView() {
   return (
     intro(
       'Usuários de demonstração',
-      'Contas pré-configuradas para testar permissões e desativação.'
+      'As mesmas pessoas podem acumular funções. Edite os perfis e teste os acessos com a conta escolhida.',
+      actionButton('+ Novo usuário', 'createUser', '', true)
     ) +
     panel(
       'Acessos locais',
       table(
-        ['Nome', 'Login', 'Perfil', 'Situação', 'Ação'],
+        ['Nome', 'Login', 'Perfis atribuídos', 'Situação', 'Ações'],
         state.usuarios.map(u => [
           esc(u.nome),
           esc(u.login),
-          esc(D.profiles[u.perfil].label),
+          `<div class="user-profile-tags">${D.userProfiles(u).map(p => `<span class="status neutral">${esc(D.profiles[p].label)}</span>`).join('') || '<span class="muted">Sem atribuições</span>'}</div>`,
           badge(u.ativo ? 'ativo' : 'inativo'),
-          u.id !== user.id
-            ? actionButton(u.ativo ? 'Desativar' : 'Ativar', 'toggleUser', u.id)
-            : 'Sessão atual'
+          `<div class="actions">${actionButton('Editar perfis', 'editUserProfiles', u.id)}${u.id !== user.id ? actionButton(u.ativo ? 'Desativar' : 'Ativar', 'toggleUser', u.id) : '<span class="muted">Sessão atual</span>'}</div>`
         ])
       )
     ) +
@@ -1024,7 +992,7 @@ function guideView() {
       'Teste o sistema de ponta a ponta',
       'O estilo do protótipo é a referência visual para a futura implementação Flutter. Roteiro final revisado em 01/10/2026.'
     ) +
-    `<div class="stack">${scenarios}${notice('Simulação em um navegador. Não há servidor, compartilhamento entre computadores, integração fiscal, sincronização offline ou segurança para dados reais.', 'warn')}${panel('1º caso de teste — ciclo comercial (10 a 15 minutos)', '<ol class="guide-list"><li>Entre como <b>Comercial</b>. Crie pedido para AlimNorte com 100 kg do Tempero e 100 kg do Realçador. Confira <b>R$ 2.300,00 e 200 kg</b>. A comissão não é exibida na criação.</li><li>Envie ao financeiro e use <b>Trocar perfil</b>.</li><li>Entre como <b>Financeiro</b>. Consulte crédito e libere. Use CondCentro para testar restrição ou bloqueio justificado.</li><li>Volte ao <b>Comercial</b> e aprove o pedido. A edição fica bloqueada.</li><li>Entre como <b>Administrador</b> (ou Produção). Gere duas OPs, emita cada ficha e inicie a produção.</li><li>Faça apontamento parcial ou completo. Confira os lotes sugeridos; informe perdas e sobras, se desejar.</li><li>Na <b>Qualidade</b>, inspecione todos os lotes. Reprovação bloqueia o pedido inteiro.</li><li>Com todas as OPs concluídas e lotes aprovados, registre <b>Faturamento</b> interno. Não há NF-e.</li><li>Em <b>Frete e despacho</b>, preencha transportadora, prazo, valor, rastreamento e referência do comprovante.</li><li>No Financeiro, registre o pagamento do cliente. Depois consulte a comissão final do mês, a rastreabilidade e a auditoria. Recarregue para verificar persistência local.</li></ol>')}${secondGuide}${panel('Cenários de bloqueio', '<ul class="guide-list"><li>Senha inválida ou usuário inativo.</li><li>Cliente inativo, produto em desenvolvimento ou preço não liberado.</li><li>Aprovação comercial sem liberação financeira.</li><li>Edição de pedido aprovado ou OP duplicada.</li><li>Produção sem ficha ou com lote vencido, bloqueado ou insuficiente.</li><li>Faturamento com produção parcial ou qualidade pendente/reprovada.</li><li>Despacho antes do faturamento e operações duplicadas.</li></ul>')}${panel('Ferramentas da demonstração', `<p class="muted">Reiniciar apaga somente os dados desta versão no navegador. Não afeta arquivos nem o Flutter.</p><div class="actions">${user.perfil === 'administrador' ? btn('Reiniciar demonstração', 'resetDemo') : 'Use Administrador para reiniciar os dados.'}</div>`)}</div>`
+    `<div class="stack">${scenarios}${notice('Simulação em um navegador. Não há servidor, compartilhamento entre computadores, integração fiscal, sincronização offline ou segurança para dados reais.', 'warn')}${panel('1º caso de teste — ciclo comercial (10 a 15 minutos)', '<ol class="guide-list"><li>Entre como <b>Comercial</b>. Crie pedido para AlimNorte com 100 kg do Tempero e 100 kg do Realçador. Confira <b>R$ 2.300,00 e 200 kg</b>. A comissão não é exibida na criação.</li><li>Envie ao financeiro e use <b>Trocar perfil</b>.</li><li>Entre como <b>Financeiro</b>. Consulte crédito e libere. Use CondCentro para testar restrição ou bloqueio justificado.</li><li>Volte ao <b>Comercial</b> e aprove o pedido. A edição fica bloqueada.</li><li>Entre como <b>Administrador</b> (ou Produção). Gere duas OPs, emita cada ficha e inicie a produção.</li><li>Faça apontamento parcial ou completo. Confira os lotes sugeridos; informe perdas e sobras, se desejar.</li><li>Na <b>Qualidade</b>, inspecione todos os lotes. Reprovação bloqueia o pedido inteiro.</li><li>Com todas as OPs concluídas e lotes aprovados, registre <b>Faturamento</b> interno. Não há NF-e.</li><li>Em <b>Frete e despacho</b>, preencha transportadora, prazo, valor, rastreamento e referência do comprovante.</li><li>No Financeiro, registre o pagamento do cliente. Depois consulte a comissão final do mês, a rastreabilidade e a auditoria. Recarregue para verificar persistência local.</li></ol>')}${secondGuide}${panel('Cenários de bloqueio', '<ul class="guide-list"><li>Senha inválida ou usuário inativo.</li><li>Cliente inativo, produto em desenvolvimento ou preço não liberado.</li><li>Aprovação comercial sem liberação financeira.</li><li>Edição de pedido aprovado ou OP duplicada.</li><li>Produção sem ficha ou com lote vencido, bloqueado ou insuficiente.</li><li>Faturamento com produção parcial ou qualidade pendente/reprovada.</li><li>Despacho antes do faturamento e operações duplicadas.</li></ul>')}${panel('Ferramentas da demonstração', `<p class="muted">Reiniciar apaga somente os dados desta versão no navegador. Não afeta arquivos nem o Flutter.</p><div class="actions">${D.hasProfile(user, 'administrador') ? btn('Reiniciar demonstração', 'resetDemo') : 'Use Administrador para reiniciar os dados.'}</div>`)}</div>`
   )
 }
 
@@ -1063,7 +1031,7 @@ function meetingGuideView() {
     panel('Roteiro completo — do pedido ao recebimento',table(['Etapa / responsável','Ação e resultado esperado'],steps.map(row=>row.map(esc)))) +
     panel('P&D, recebimentos, ficha, amostra e etiquetas',pd) +
     notice('Use Administrador para percorrer tudo, ou Trocar perfil para apresentar as responsabilidades. Comece pelos cenários comerciais antes de ativar revisões do P&D. Todas as quantidades e fórmulas são fictícias. Novas compras e testes de reprovação alteram o cenário; reinicie somente se desejar voltar à base inicial.') +
-    (user.perfil === 'administrador' ? panel('Ferramentas da apresentação',btn('Reiniciar os quatro cenários','resetDemo')) : '')
+    (D.hasProfile(user, 'administrador') ? panel('Ferramentas da apresentação',btn('Reiniciar os quatro cenários','resetDemo')) : '')
 }
 
 function realtechGuideView() {
@@ -1072,5 +1040,5 @@ function realtechGuideView() {
       esc(o.numero)+'<small>'+esc(o.clienteNome)+'</small>',esc(o.observacoes),esc(D.stage(state,o)),link('Abrir',o.tipo==='amostra'?'amostras':'pedidos',o.id)
     ]))) +
     panel('Como continuar', '<ol class="guide-list"><li>Rascunho: enviar ao Financeiro, liberar e aprovar. Bloqueio financeiro: revisar a análise com justificativa.</li><li>Pedido aprovado: gerar OP. OP aguardando: emitir documentos e iniciar. Produção parcial: apontar o saldo; cada apontamento cria um lote.</li><li>Qualidade: buscar lote ou produto, filtrar pendentes e inspecionar. Ficha do produto abre a revisão gerenciada pela Qualidade. Expanda Fichas técnicas dos produtos para consultar revisões e prévias.</li><li>Reprovação bloqueia faturamento. O protótipo não oferece retrabalho ou reversão da inspeção.</li><li>Lotes aprovados: faturar, conferir parcelas e despachar. O pagamento não é pré-requisito do despacho. Confirmar entrega e baixar cada recebível.</li><li>Amostra: gerar OP, produzir, inspecionar e despachar sem análise financeira ou faturamento comercial.</li><li>Confira rastreabilidade, estoque, auditoria e persistência ao recarregar. Fórmulas e preços são sintéticos e não reproduzem a receita do Excel.</li></ol>') +
-    (user.perfil==='administrador'?panel('Dados de teste',btn('Reiniciar jornadas de teste','resetDemo')):'')
+    (D.hasProfile(user, 'administrador')?panel('Dados de teste',btn('Reiniciar jornadas de teste','resetDemo')):'')
 }

@@ -344,3 +344,28 @@ tr[data-table-row]:focus-visible { outline: 2px solid #2563eb; outline-offset: -
 .searchable-option:hover,.searchable-option[aria-selected="true"] { background:#e5effb; }
 .searchable-empty { display:block; padding:12px; color:#526176; }
 .searchable-status { display:block; color:#526176; font-size:12px; min-height:0; }
+
+/* v29: atribuições múltiplas, mantendo o cadastro pessoal. */
+.user-profile-tags { display:flex; flex-wrap:wrap; gap:6px; max-width:360px; }
+.user-profile-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:18px 0; }
+.user-profile-option { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid #e2e5e9; border-radius:12px; background:#fff; cursor:pointer; }
+.user-profile-option:has(input:checked) { background:#f0f6fc; border-color:#9bbcd9; }
+.user-profile-option input { width:18px; height:18px; margin-top:3px; flex-shrink:0; }
+.user-profile-option strong,.user-profile-option small { display:block; }
+.user-profile-option small { color:#647080; margin-top:5px; line-height:1.45; }
+.user-access-preview { border-radius:12px; padding:14px; background:#f5f7fa; color:#465366; }
+.user-access-preview p { margin:8px 0 0; line-height:1.6; }
+@media(max-width:600px) { .user-profile-options { grid-template-columns:1fr; } }
+
+.report-period {display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin:20px 0;padding:16px;background:#f2f6fa;border-radius:12px;}
+.report-period label {display:flex;align-items:center;gap:12px;font-weight:600;}
+.report-period input {padding:9px;border:1px solid #ccd5df;border-radius:8px;background:white;}
+.monthly-report-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;}
+.monthly-report-card {min-width:0;background:white;border:1px solid #e1e5eb;border-radius:16px;padding:22px;}
+.monthly-report-card h2 {font-size:18px;margin:0 0 12px;color:#3e4651;}
+.report-metrics {display:flex;flex-wrap:wrap;gap:22px;margin:22px 0;}
+.report-metrics strong {display:block;font-size:25px;color:#425f7b;}
+.report-metrics span {display:block;font-size:12px;color:#677484;margin-top:5px;}
+.monthly-report-card summary {cursor:pointer;color:#465d75;font-weight:600;padding:10px 0;}
+.monthly-report-card .table-wrap {margin-top:12px;}
+@media(max-width:1000px){.monthly-report-grid{grid-template-columns:1fr;}}

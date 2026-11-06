@@ -10,7 +10,7 @@ function syncReceiptPackaging() {
   presentation.value = pack ? [pack.tipo, pack.medida, `${pack.capacidade} ${pack.unidadeCapacidade}`].filter(Boolean).join(' — ') : ''
 }
 function openOrderForm(id = null, complement = false, sampleOnly = false) {
-  sampleOnly = sampleOnly || user.perfil === 'qualidade'
+  sampleOnly = sampleOnly || D.sampleOnly(user)
   if (!can('saveOrder')) throw new Error('Sem permissão para criar pedidos.')
   if (
     !clients().some(c => c.ativo) ||
@@ -1164,9 +1164,7 @@ function openAction(a, id, productContext = null) {
   }
   if (a === 'trace') {
     if (
-      !['administrador', 'producao', 'qualidade', 'estoque'].includes(
-        user.perfil
-      )
+      !D.hasProfile(user, ...['administrador', 'producao', 'qualidade', 'estoque'])
     )
       throw new Error('Rastreabilidade restrita à operação.')
     return modal(
@@ -1191,8 +1189,8 @@ function openAction(a, id, productContext = null) {
     }
     const sample = find(state.pedidos, id).tipo === 'amostra'
     if (
-      !['administrador', 'qualidade'].includes(user.perfil) &&
-      !(sample && user.perfil === 'pd')
+      !D.hasProfile(user, ...['administrador', 'qualidade']) &&
+      !(sample && D.hasProfile(user, 'pd'))
     )
       throw new Error('Ficha técnica restrita à Qualidade.')
     return modal('Ficha técnica para o cliente', technicalSheetBody(id))
@@ -1435,11 +1433,39 @@ function openAction(a, id, productContext = null) {
         )
     )
   }
+  if (a === 'createUser') {
+    if (!can('createUser')) throw new Error('Somente Administrador pode adicionar usuários.')
+    modal('Novo usuário',notice('Conta local de demonstração. Use uma senha fictícia, nunca uma senha pessoal ou corporativa.') +
+      `<div class="form-grid">${input('Nome','nome','','text','required maxlength="150"')}${input('Login','login','','text','required minlength="3" maxlength="80" autocomplete="off"')}${input('Senha demonstrativa','senha','','password','required minlength="6" autocomplete="new-password"')}</div>` +
+      '<h3>Perfis atribuídos</h3><div class="user-profile-options">'+Object.entries(D.profiles).map(([key,p])=>`<label class="user-profile-option"><input type="checkbox" name="perfis" value="${esc(key)}"><span><strong>${esc(p.label)}</strong><small>${esc(p.description)}</small></span></label>`).join('')+'</div>',
+      d=>commit('createUser',{...d,perfis:[...document.querySelectorAll('#dialogBody input[name="perfis"]:checked')].map(el=>el.value)}),'Adicionar usuário')
+    return
+  }
+  if (a === 'editUserProfiles') {
+    if (!can('saveUserProfiles')) throw new Error('Somente Administrador pode editar perfis.')
+    const account = find(state.usuarios, id)
+    const assigned = D.userProfiles(account)
+    const options = Object.entries(D.profiles).map(([key, profile]) =>
+      `<label class="user-profile-option"><input type="checkbox" name="perfis" value="${esc(key)}" ${assigned.includes(key) ? 'checked' : ''}><span><strong>${esc(profile.label)}</strong><small>${esc(profile.description)}</small></span></label>`).join('')
+    modal('Perfis de ' + account.nome,
+      notice('Selecione uma ou mais funções. O usuário mantém o mesmo login e passa a reunir os acessos selecionados. Comercial mantém a restrição de carteira; Administrador tem acesso amplo nesta demonstração.') +
+      `<div class="user-profile-options">${options}</div><div id="userAccessPreview" class="user-access-preview" aria-live="polite"></div>`,
+      () => commit('saveUserProfiles', { id, perfis: [...document.querySelectorAll('#dialogBody input[name="perfis"]:checked')].map(input => input.value) }),
+      'Salvar perfis')
+    const preview = () => {
+      const selected = [...document.querySelectorAll('#dialogBody input[name="perfis"]:checked')].map(input => input.value)
+      const modules = D.userModules({perfis:selected})
+      $('#userAccessPreview').innerHTML = `<strong>Acessos combinados</strong><p>${modules.length ? modules.map(key => esc(names[key] || key)).join(' · ') : 'Sem atribuições: a conta permanece cadastrada, sem acesso aos módulos.'}</p>`
+    }
+    document.querySelectorAll('#dialogBody input[name="perfis"]').forEach(input => input.addEventListener('change', preview))
+    preview()
+    return
+  }
   if (a === 'auditDetails') {
     if (!allowed('auditoria')) throw new Error('Auditoria restrita.')
     const event = find(state.auditoria, id)
     const redact = value => {
-      if (user.perfil === 'administrador') return value
+      if (D.hasProfile(user, 'administrador')) return value
       if (!value) return null
       return {
         id: value.id,
@@ -1452,7 +1478,7 @@ function openAction(a, id, productContext = null) {
     return modal(
       actionNames[event.acao] || event.acao,
       notice(
-        user.perfil === 'diretor'
+        D.hasProfile(user, 'diretor') && !D.hasProfile(user, 'administrador')
           ? 'Diretor vê resumo sem fórmulas e custos.'
           : 'Snapshot local do registro antes e depois.'
       ) +
@@ -1483,7 +1509,7 @@ function openAction(a, id, productContext = null) {
     return
   }
   if (a === 'resetDemo') {
-    if (user.perfil !== 'administrador')
+    if (!D.hasProfile(user, 'administrador'))
       throw new Error('Somente Administrador pode reiniciar.')
     const label =
       dataMode === 'with-data' ? 'quatro cenários de apresentação' : 'ambiente vazio'

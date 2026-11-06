@@ -180,23 +180,25 @@ const actionNames = {
   createVersion: 'Rascunho da fórmula salvo',
   activateVersion: 'Ativação de versão',
   releasePrice: 'Liberação de preço',
+  createUser: 'Usuário criado',
+  saveUserProfiles: 'Perfis atualizados',
   toggleUser: 'Acesso atualizado'
 }
 const allowed = r => {
   if(!user)return false
-  const modules=D.profiles[user.perfil].modules
+  const modules=D.userModules(user)
   if(r==='cadastros')return Object.values(D.registrationGroups).some(c=>modules.includes(c.route)||c.route==='produtosAcabados'&&modules.includes('produtos'))
-  if(r==='representantes')return ['administrador','comercial','diretor'].includes(user.perfil)
+  if(r==='representantes')return D.hasProfile(user, ...['administrador','comercial','diretor'])
   if(r==='produtosAcabados')return modules.includes('produtos')||modules.includes('formulas')
   return modules.includes(r)||r==='atualizacoes'
 }
 const can = a => D.can(user, a)
 const technical = () =>
-  ['administrador', 'pd', 'producao', 'qualidade'].includes(user.perfil)
-const costs = () => ['administrador', 'pd'].includes(user.perfil)
+  D.hasProfile(user, ...['administrador', 'pd', 'producao', 'qualidade'])
+const costs = () => D.hasProfile(user, ...['administrador', 'pd'])
 const orders = () =>
   D.visibleOrders(state, user).filter(
-    o => user.perfil !== 'comercial' || o.tipo !== 'amostra'
+    o => !D.commercialScope(user) || D.hasProfile(user, 'qualidade', 'pd') || o.tipo !== 'amostra'
   )
 const clients = () => D.visibleClients(state, user)
 function toast(m) {
@@ -384,7 +386,7 @@ function renderProfiles() {
   $('#otherProfiles').innerHTML = state.usuarios
     .map(
       u =>
-        `<div class="login-option"><button class="text-button" data-demo="${u.id}">${esc(D.profiles[u.perfil].label)}${u.ativo ? '' : ' (inativo)'}</button><span>${esc(u.login)} / ${esc(u.senha)}</span></div>`
+        `<div class="login-option"><button class="text-button" data-demo="${u.id}">${esc(D.profileLabels(u))}${u.ativo ? '' : ' (inativo)'}</button><span>${esc(u.login)} / ${esc(u.senha)}</span></div>`
     )
     .join('')
 }
@@ -477,12 +479,13 @@ window.addEventListener('storage', e => {
 })
 function render() {
   if (!user) return
+  if (!allowed(route)) { route = 'dashboard'; selectedId = null }
   const viewHash = `#/${route}${selectedId ? '/' + encodeURIComponent(selectedId) : ''}`
   if (location.hash !== viewHash) history.pushState(null, '', viewHash)
   $('#currentUser').textContent =
-    `${user.nome} · ${D.profiles[user.perfil].label}`
+    `${user.nome} · ${D.profileLabels(user)}`
   $('#newOrderBtn').hidden = !can('saveOrder')
-  $('#newOrderBtn').textContent = user.perfil === 'qualidade' ? '+ Nova amostra' : '+ Novo pedido'
+  $('#newOrderBtn').textContent = D.sampleOnly(user) ? '+ Nova amostra' : '+ Novo pedido'
   $('#screenTitle').textContent = names[route]
   $('#dataModeBadge').textContent =
     dataMode === 'with-data' ? 'DEMO COM DADOS' : 'DEMO SEM DADOS'
@@ -545,8 +548,9 @@ function orderRows(list) {
   ])
 }
 function dashboardView() {
+  if (!D.userProfiles(user).length) return notice('Nenhuma atribuição disponível. Solicite acesso ao administrador.', 'warn')
   const list = orders(),
-    role = user.perfil,
+    role = D.userProfiles(user).includes(user.perfil) ? user.perfil : D.userProfiles(user)[0],
     pending = list.filter(
       o => o.status === 'aguardandoAprovacao' && o.statusAnalise === 'pendente'
     ),
@@ -734,7 +738,7 @@ function orderView(id) {
     ops = state.ordens.filter(x => x.pedidoId === id),
     issues = D.billingIssues(state, o),
     stock = D.orderStockAvailability(state, o),
-    showCommission = user.perfil !== 'comercial'
+    showCommission = !D.commercialScope(user)
   const done = [
     true,
     ['liberado', 'liberadoComRestricao'].includes(o.statusAnalise),
@@ -775,7 +779,7 @@ function orderView(id) {
     buttons += can('saveOrder')
       ? btn('Pedido complementar', 'complement', id)
       : ''
-  if (['administrador', 'qualidade'].includes(user.perfil))
+  if (D.hasProfile(user, ...['administrador', 'qualidade']))
     buttons += btn('Gerar ficha técnica', 'technicalSheet', id)
   if (!['cancelado', 'faturado'].includes(o.status) && !ops.length)
     buttons += actionButton('Cancelar pedido', 'cancelOrder', id)

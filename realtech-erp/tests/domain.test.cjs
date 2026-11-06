@@ -718,7 +718,7 @@ test('Pedido aprovado aguarda lote e só libera geração de OP com estoque sufi
 test('Histórico de versões identifica a versão atual e mantém releases íntegros', () => {
   const current = D.releases.filter(release => release.current)
   assert.equal(current.length, 1)
-  assert.equal(current[0].version, 'v28')
+  assert.equal(current[0].version, 'v30')
   assert.equal(
     new Set(D.releases.map(release => release.version)).size,
     D.releases.length
@@ -1163,4 +1163,147 @@ test('cenários da reunião mantêm produção parcial, qualidade e recebimento 
   assert.deepEqual(s.recebiveis.filter(r => r.pedidoId === dispatched.id).map(r => r.status), ['pago', 'aberto'])
   assert.equal(s.produtos.find(p => p.id === 'p4').precoLiberado, false)
   assert.equal(D.emptySeed().pedidos.length, 0)
+})
+
+
+test('usuários legados mantêm identidade e recebem perfis aditivos sem perder dados', () => {
+  const s = D.seed(), snapshot = JSON.stringify(s.pedidos)
+  const ids = s.usuarios.map(u => [u.id, u.login, u.senha])
+  D.validateState(s)
+  assert.deepEqual(s.usuarios.map(u => [u.id,u.login,u.senha]), ids)
+  assert.ok(s.usuarios.every(u => u.perfis.includes(u.perfil)))
+  assert.equal(JSON.stringify(s.pedidos), snapshot)
+  assert.deepEqual(D.validateState(D.clone(s)), s)
+})
+test('múltiplos perfis combinam menus e ações e auditoria não inclui senhas', () => {
+  const h=harness(), ids=h.s.usuarios.map(u=>u.id)
+  h.run('saveUserProfiles',{id:'quimica',perfis:['pd','qualidade','pd']})
+  const u=D.get(h.s.usuarios,'quimica')
+  assert.deepEqual(u.perfis,['pd','qualidade'])
+  assert.ok(D.can(u,'activateVersion') && D.can(u,'inspect'))
+  assert.ok(D.userModules(u).includes('formulas') && D.userModules(u).includes('qualidade'))
+  assert.deepEqual(h.s.usuarios.map(u=>u.id),ids)
+  const event=h.s.auditoria.at(-1)
+  assert.deepEqual(event.depois.perfis,['pd','qualidade'])
+  assert.ok(!JSON.stringify(event).includes('senha'))
+  const restored=D.validateState(JSON.parse(JSON.stringify(h.s)))
+  assert.deepEqual(D.get(restored.usuarios,u.id).perfis,u.perfis)
+})
+test('revogação usa usuário atual e rejeita sessão antiga ou perfil forjado', () => {
+  const h=harness(), stale=D.clone(D.get(h.s.usuarios,'quimica'))
+  h.run('saveUserProfiles',{id:'quimica',perfis:['qualidade']})
+  assert.throws(()=>D.execute(h.s,stale,'createVersion',{}),/perfil/)
+  assert.throws(()=>D.execute(h.s,{...stale,perfil:'administrador',perfis:['administrador']},'saveUserProfiles',{id:'quimica',perfis:['administrador']}),/perfil/)
+  h.run('toggleUser',{id:'quimica'})
+  assert.throws(()=>D.execute(h.s,stale,'inspect',{}),/inativo/)
+})
+test('não remove último administrador, permite transferência e valida perfis', () => {
+  const h=harness()
+  assert.throws(()=>h.run('saveUserProfiles',{id:'admin',perfis:[]}),/Administrador ativo/)
+  assert.throws(()=>h.run('saveUserProfiles',{id:'quimica',perfis:['inexistente']}),/válidos/)
+  assert.throws(()=>h.run('saveUserProfiles',{id:'quimica',perfis:['__proto__']}),/válidos/)
+  assert.throws(()=>h.run('saveUserProfiles',{id:'quimica',perfis:['pd']},'quimica'),/perfil/)
+  h.run('saveUserProfiles',{id:'quimica',perfis:['pd','administrador']})
+  h.run('saveUserProfiles',{id:'admin',perfis:[]})
+  assert.equal(D.can(D.get(h.s.usuarios,'admin'),'inspect'),false)
+  assert.throws(()=>h.run('toggleUser',{id:'quimica'},'admin'),/perfil/)
+})
+test('Comercial com Qualidade cria ambos tipos sem expandir carteira', () => {
+  const h=harness()
+  h.run('saveUserProfiles',{id:'vendedor',perfis:['comercial','qualidade']})
+  const u=D.get(h.s.usuarios,'vendedor')
+  assert.equal(D.sampleOnly(u),false)
+  assert.ok(D.visibleClients(h.s,u).every(c=>c.vendedorId===u.id))
+  for(const tipo of ['producao','amostra']) {
+    const id=h.run('saveOrder',{tipo,clienteId:'c1',itens:[{produtoId:'p1',quantidade:1}],prazoEntrega:D.day(15),condicoesPagamentoDias:[30]},'vendedor')
+    assert.equal(D.get(h.s.pedidos,id).tipo,tipo)
+  }
+})
+test('perfil Qualidade com Produção opera venda sem perder isolamento de amostras', () => {
+  const h=harness(), id=create(h)
+  h.run('submitOrder',{id});h.run('analyze',{id,decisao:'liberado'});h.run('approveOrder',{id})
+  h.run('saveUserProfiles',{id:'qualidade',perfis:['qualidade','producao']})
+  h.run('createOps',{id},'qualidade')
+  assert.ok(h.s.ordens.some(op=>op.pedidoId===id))
+})
+test('editor de perfis oferece seleção múltipla e salva os checkboxes selecionados', () => {
+  const vm=require('node:vm'), fs=require('node:fs')
+  let captured, committed
+  const checked=[{value:'pd'},{value:'qualidade'}]
+  const context=vm.createContext({D,state:D.seed(),user:{perfil:'administrador'},find:D.get,can:()=>true,esc:String,notice:String,names:{},
+    modal:(title,body,save)=>{captured={title,body,save}},commit:(a,p)=>{committed={a,p}},
+    $:()=>({innerHTML:''}),document:{addEventListener:()=>{},querySelectorAll:selector=>selector.includes(':checked')?checked:[]}})
+  vm.runInContext(fs.readFileSync(require.resolve('../interactions.js'),'utf8'),context)
+  context.openAction('editUserProfiles','quimica')
+  assert.match(captured.body,/name="perfis"/)
+  assert.match(captured.body,/Acessos|userAccessPreview/)
+  captured.save()
+  assert.equal(committed.a,'saveUserProfiles')
+  assert.deepEqual(Array.from(committed.p.perfis),['pd','qualidade'])
+})
+
+
+test('somente admin cria usuário, login é único e auditoria não guarda senha',()=>{
+  const h=harness(), payload={nome:'Pessoa Teste',login:'  pessoa.teste  ',senha:'demo987',perfis:['pd','qualidade']}
+  assert.throws(()=>h.run('createUser',payload,'quimica'),/perfil/)
+  const id=h.run('createUser',payload)
+  const u=D.get(h.s.usuarios,id)
+  assert.equal(u.login,'pessoa.teste');assert.equal(u.ativo,true)
+  assert.ok(D.can(u,'inspect') && D.can(u,'createVersion'))
+  assert.throws(()=>h.run('createUser',{...payload,login:'PESSOA.TESTE'}),/cadastrado/)
+  assert.throws(()=>h.run('createUser',{...payload,login:'nova',senha:'1'}),/6 caracteres/)
+  assert.throws(()=>h.run('createUser',{...payload,login:'nova',perfis:['fake']}),/válidos/)
+  assert.ok(!JSON.stringify(h.s.auditoria.at(-1)).includes('demo987'))
+  assert.ok(!JSON.stringify(h.s.auditoria.at(-1)).includes('senha'))
+  assert.equal(D.get(D.validateState(D.clone(h.s)).usuarios,id).senha,'demo987')
+})
+test('relatórios filtram ano e mês, data da baixa e carteira antes de agregar',()=>{
+  const s=D.seed(), admin=D.get(s.usuarios,'admin'), seller=D.get(s.usuarios,'vendedor')
+  const base=s.pedidos[0] || {id:'o1',numero:'P1',clienteNome:'Cliente',itens:[{quantidade:1,precoCentavos:100}]}
+  s.pedidos=[{...base,id:'a',numero:'A',vendedorId:seller.id,criadoEm:'2026-01-10',status:'rascunho',tipo:'producao'},
+    {...base,id:'b',numero:'B',vendedorId:'outro',criadoEm:'2026-01-12',status:'rascunho',tipo:'producao'},
+    {...base,id:'c',numero:'C',vendedorId:seller.id,criadoEm:'2025-01-10',status:'rascunho',tipo:'producao'}]
+  s.recebiveis=[{pedidoId:'a',status:'pago',recebidoEm:'2026-01-05',vencimento:'2025-12-10',valorCentavos:1234,parcelaNumero:1},
+    {pedidoId:'b',status:'pago',recebidoEm:'2026-01-05',valorCentavos:99999,parcelaNumero:1}]
+  s.ordens=[];s.lotes=[];s.auditoria=[]
+  const all=D.monthlyReports(s,admin,'2026-01'), own=D.monthlyReports(s,seller,'2026-01')
+  assert.equal(all.cards.find(c=>c.id==='pedidos').rows.length,2)
+  assert.equal(own.cards.find(c=>c.id==='pedidos').rows.length,1)
+  assert.equal(own.cards.find(c=>c.id==='recebimentos').metrics[1][1],'12.34')
+  assert.ok(!own.cards.some(c=>c.id==='auditoria'))
+  assert.throws(()=>D.monthlyReports(s,admin,'2026-13'),/mês/)
+  assert.throws(()=>D.monthlyReports(s,{...admin,ativo:false},'2026-01'),/acesso/)
+})
+test('relatórios de produção somam apontamentos do mês, não acumulado da OP',()=>{
+  const s=D.seed(), admin=D.get(s.usuarios,'admin')
+  s.pedidos=[{id:'p',tipo:'producao',criadoEm:'2026-01-01',itens:[],status:'rascunho'}]
+  s.ordens=[{id:'op',pedidoId:'p',numero:'OP1',produtoNome:'Teste',pesoKg:5,quantidadeProduzida:999,
+    apontamentos:[{data:'2026-01-15',quantidade:2,perdasKg:1,sobrasKg:0,usuario:'A'},
+      {data:'2026-02-15',quantidade:3,perdasKg:2,sobrasKg:0,usuario:'B'}]}]
+  s.lotes=[{tipo:'produto',opId:'op',codigo:'L1',inspecoes:[{data:'2026-01-20',resultado:'reprovado',usuario:'Q'}]}]
+  s.recebiveis=[];s.auditoria=[]
+  const report=D.monthlyReports(s,admin,'2026-01')
+  assert.equal(report.cards.find(c=>c.id==='producao').metrics[1][1],10)
+  assert.equal(report.cards.find(c=>c.id==='producao').metrics[2][1],1)
+  assert.equal(report.cards.find(c=>c.id==='qualidade').metrics[1][1],1)
+  const empty=D.monthlyReports(s,admin,'2027-01')
+  assert.ok(empty.cards.every(c=>c.rows.length===0))
+})
+
+
+test('usuários mostra botão Novo usuário só ao admin e relatórios exportam o mesmo mês',()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),s=D.seed()
+  const context=vm.createContext({D,state:s,user:D.get(s.usuarios,'admin'),esc:v=>String(v??''),intro:(a,b,c)=>a+b+(c||''),
+    panel:(a,b)=>a+b,table:(h,r)=>JSON.stringify([h,r]),badge:String,notice:String,btn:(label)=>label,
+    actionButton:(label,a)=>D.can(context.user,a)?label:'',document:{addEventListener:()=>{}}})
+  vm.runInContext(fs.readFileSync(require.resolve('../views.js'),'utf8'),context)
+  assert.match(context.usersView(),/Novo usuário/)
+  context.user=D.get(s.usuarios,'quimica')
+  assert.doesNotMatch(context.usersView(),/Novo usuário/)
+  context.user=D.get(s.usuarios,'admin')
+  vm.runInContext("reportMonth='2026-01'",context)
+  const csv=context.reportData()
+  assert.ok(csv.rows.every(row=>row[0]==='2026-01'))
+  assert.match(context.reportsView(),/Conferência mensal/)
+  assert.match(context.reportsView(),/2026-01/)
 })

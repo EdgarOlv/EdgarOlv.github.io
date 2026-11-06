@@ -1,3 +1,7 @@
+> **Atualização vigente v30 — 06/11/2026:** Novo usuário exclusivo do Administrador; relatórios mensais em cards com detalhes/CSV; Central e cadastros separados preservados na mesma fonte. Resumo de implantação em Sistema/Docs/RESUMO_TECNICO_IMPLANTACAO_V1.md. Flutter/API/DDL sem alteração nesta rodada.
+
+> **Atualização v29 — 06/11/2026:** múltiplos perfis implementados no protótipo. Como Administrador, abra Usuários > Editar perfis. Mesmas contas/dados, união de acessos, auditoria e proteção do último admin. 129 testes aprovados. Flutter/API não alterados. Documentação e código atualizados na pasta; ZIP anterior é histórico.
+
 # Versão vigente v28 - seletores pesquisáveis
 
 Sequência inicial 001 confirmada. Nos pedidos, recebimentos e P&D, digite código/nome nos seletores de cadastro; use setas/Enter ou clique para escolher. Valores continuam IDs e filtros existentes são preservados. Novo arquivo obrigatório na distribuição: searchable-selects.js. Recarregue o protótipo. [Contrato](docs/decisoes/2026-10-23-seletores-pesquisaveis.md). Descrições abaixo são históricas.

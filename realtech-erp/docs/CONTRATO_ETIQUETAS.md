@@ -1,3 +1,5 @@
+> **Referencia vigente de 06/11/2026:** [base oficial de desenvolvimento](../../Docs/BASE_OFICIAL_2026-11-06/01_CONTRATO_FUNCIONAL.md). Edgar validou o comportamento existente na v28; usuarios neutros com multiplas atribuicoes confirmados; MySQL oficial vazio informado. DDL candidato preparado separadamente, sem aplicacao no servidor. Flutter e prototipo nao receberam alteracoes funcionais nesta consolidacao. Trechos anteriores abaixo sao historicos quando divergirem da nova base.
+
 # Contrato funcional — Etiquetas
 
 **Vigente em 13/10/2026 — v17:** [decisão de datas/Qualidade](decisoes/2026-10-13-etiquetas-datas-qualidade.md). RN-ETQ-003 preserva lote da geração; RN-ETQ-007 define validade MMM/AAAA. Legado/reemissão delimitados na decisão.

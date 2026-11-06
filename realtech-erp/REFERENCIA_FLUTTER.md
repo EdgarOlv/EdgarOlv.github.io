@@ -1,3 +1,19 @@
+> **Leitura vigente — 06/11/2026:** começar pelo [guia mestre](../GUIA_MESTRE_IMPLEMENTACAO.md). Este arquivo preserva catálogo e refinamentos cronológicos; números de versão/estado antigos não substituem o contrato e a matriz canônicos. Não interpretar todo adendo histórico como regra simultaneamente vigente.
+
+## 06/11/2026 — v29: múltiplos perfis no protótipo (RN-USR-006)
+
+Implementado a pedido de Edgar nas contas existentes: Usuários > Editar perfis abre seleção múltipla e prévia dos módulos combinados. Mantém IDs, nomes, logins, senhas demo, histórico, modo e chave localStorage. Perfis legados migram aditivamente para perfis[]; perfil singular fica apenas como compatibilidade de apresentação. Lista/login/cabeçalho/auditoria exibem atribuições combinadas.
+
+Menus, ações e verificações técnicas usam a união dos perfis. O comando reconsulta o usuário atual no estado, portanto uma cópia antiga/forjada não recupera acesso removido. Usuário inativo é bloqueado. Sem atribuições, conta permanece sem módulos. Só Administrador edita perfis; impede retirar o último Administrador ativo. Auditoria de acessos registra conjuntos anteriores/novos sem senha.
+
+Comercial mantém carteira mesmo ao acumular outras funções (Administrador mantém acesso amplo da demo). Comercial + Qualidade cria pedidos e amostras; Qualidade + Produção opera produção comercial e amostras conforme as atribuições. Não classificar pessoa permanentemente como Qualidade. Grants/denies individuais, permissões finas e autenticação de servidor seguem propostos para o sistema final; não foram implementados nesta tela simples.
+
+Aceite: como admin, editar Químico/P&D, manter P&D e marcar Qualidade; salvar, entrar com o mesmo login e conferir Fórmulas e Qualidade; remover Qualidade e conferir revogação; recarregar mantém escolhas. Testar também Comercial + Qualidade e transferência administrativa sem remover o último admin. Contas de demonstração não concedem acesso a sistema real.
+
+Evidência: 129 testes Node aprovados, zero falhas; sintaxe JS aprovada. Novos testes no arquivo existente tests/domain.test.cjs cobrem migração idempotente, união, auditoria sem segredo, persistência serializada, revogação/sessão forjada, inativação, último administrador, carteira, tipos de pedido, produção e captura dos checkboxes do editor. QA visual bloqueada: ferramenta de computador não conseguiu determinar com segurança a URL no Windows; interface ainda precisa da conferência visual do usuário.
+
+Impacto: protótipo implementado; Flutter/API seguem sem portabilidade; DDL N:N candidato anterior continua adequado e não foi aplicado. Arquivos existentes atualizados diretamente; nenhum ZIP novo ou documento adicional nesta rodada. O ZIP anterior é histórico da primeira consolidação e não contém esta implementação.
+
 # REALTECH — referência do protótipo para Flutter
 
 **Adendo vigente — v17 de 13/10:** RN-ETQ-003 preserva lote da geração, RN-ETQ-007 exibe validade MMM/AAAA (12 meses desde outubro/2026 → OUT/2027), RN-QUA-005 oculta referência do laudo sem remover dados. [Decisão e impacto](docs/decisoes/2026-10-13-etiquetas-datas-qualidade.md). Não portar a redação histórica de data atual a cada abertura.

@@ -70,7 +70,9 @@
     inadimplente: 'Inadimplente'
   }
   const releases = [
-    {version:'v28',date:'2026-10-23',current:true,title:'Seletores pesquisáveis por código e nome',summary:'Clientes, produtos, fornecedores, matérias-primas e embalagens com busca ao digitar. Sequência inicial 001 confirmada.',changes:[{area:'Cadastros e formulários',title:'Selecionar cadastros digitando',description:'Combobox reutilizável nos pedidos, recebimentos e P&D; busca por código e nome, teclado e preservação dos IDs e filtros existentes.',rules:['RN-CAD-002','RN-UX-004'],status:'Confirmada via Edgar; apresentação demonstrada',route:'cadastros'}]},
+    {version:'v30',date:'2026-11-06',current:true,title:'Usuários e conferência mensal',summary:'Criação de usuários pelo administrador e relatórios mensais em cards auditáveis.',changes:[{area:'Gestão',title:'Usuários e relatórios',description:'Novo usuário com múltiplos perfis; recortes mensais com detalhes e CSV, preservando as duas entradas dos cadastros.',rules:['RN-USR-007','RN-REL-001','RN-CAD-001'],status:'Implementado para validação',route:'relatorios'}]},
+    {version:'v29',date:'2026-11-06',current:false,title:'Múltiplos perfis por usuário',summary:'Mesmas contas, atribuições combinadas e edição de acessos.',changes:[{area:'Usuários',title:'Editar perfis',description:'Atribua vários perfis à mesma pessoa; menus e ações combinados, com auditoria e proteção do último administrador.',rules:['RN-USR-001','RN-USR-006'],status:'Implementado para validação',route:'usuarios'}]},
+    {version:'v28',date:'2026-10-23',current:false,title:'Seletores pesquisáveis por código e nome',summary:'Clientes, produtos, fornecedores, matérias-primas e embalagens com busca ao digitar. Sequência inicial 001 confirmada.',changes:[{area:'Cadastros e formulários',title:'Selecionar cadastros digitando',description:'Combobox reutilizável nos pedidos, recebimentos e P&D; busca por código e nome, teclado e preservação dos IDs e filtros existentes.',rules:['RN-CAD-002','RN-UX-004'],status:'Confirmada via Edgar; apresentação demonstrada',route:'cadastros'}]},
     {version:'v27',date:'2026-10-23',current:false,title:'Cadastros centralizados e códigos',summary:'Menu por cadastro, central com abas e busca global. Código GG-SNNN com sequência por subgrupo.',changes:[{area:'Cadastros',title:'Duas alternativas na mesma base',description:'Clientes, fornecedores, representantes, matérias-primas, embalagens e produtos acabados compartilham os mesmos registros nas duas navegações. Referências anteriores e IDs preservados.',rules:['RN-CAD-001','RN-CAD-002','RN-CAD-003'],status:'Solicitação confirmada; detalhes de migração demonstrados',route:'cadastros'}]},
     {version:'v26',date:'2026-10-23',current:false,title:'Jornadas Realtech e Qualidade',summary:'13 pedidos e amostras, 13 produtos, 24 ingredientes e fichas recolhíveis.',changes:[{area:'Qualidade',title:'Lotes e fichas por produto',description:'Busca, filtro por situação, pendentes primeiro e acesso corrigido à ficha do produto. Catálogo RealMix e RealMax com dados fictícios.',rules:['RN-DEMO-003','RN-QUA-006'],status:'Demonstrado; conteúdo técnico pendente',route:'qualidade'}]},
     {version:'v25',date:'2026-10-22',current:false,title:'Catálogos e estoque ampliados',summary:'12 ingredientes, 5 produtos, 4 embalagens, 4 fornecedores e 3 clientes; quatro pedidos preservados.',changes:[{area:'Demonstração',title:'Mais cadastros vinculados',description:'Novos ingredientes com recebimentos e produtos com fórmulas e preços; guia e quatro cenários mantidos.',rules:['RN-DEMO-002'],status:'Solicitação confirmada; dados sintéticos',route:'guia'}]},
@@ -648,14 +650,32 @@
     savePricingSettings: ['pd'],
     releasePrice: ['pd'],
     registerReceipt: ['financeiro', 'fiscal'],
+    createUser: [],
+    saveUserProfiles: [],
     toggleUser: []
   }
+  function userProfiles(user) {
+    const assigned = Array.isArray(user?.perfis) ? user.perfis : [user?.perfil]
+    return [...new Set(assigned.filter(p => Object.prototype.hasOwnProperty.call(profiles, p)))]
+  }
+  function hasProfile(user, ...roles) {
+    return userProfiles(user).some(p => roles.includes(p))
+  }
+  function userModules(user) {
+    return [...new Set(userProfiles(user).flatMap(p => profiles[p].modules))]
+  }
+  function profileLabels(user) {
+    return userProfiles(user).map(p => profiles[p].label).join(' · ') || 'Sem atribuições'
+  }
+  function commercialScope(user) {
+    return hasProfile(user, 'comercial') && !hasProfile(user, 'administrador')
+  }
+  function sampleOnly(user) {
+    return hasProfile(user, 'qualidade') && !hasProfile(user, 'comercial', 'administrador')
+  }
   function can(user, action) {
-    return (
-      !!user &&
-      (user.perfil === 'administrador' ||
-        (permissions[action] || []).includes(user.perfil))
-    )
+    return !!user && user.ativo !== false &&
+      (hasProfile(user, 'administrador') || hasProfile(user, ...(permissions[action] || [])))
   }
   function requireThat(condition, message) {
     if (!condition) throw new Error(message)
@@ -811,12 +831,12 @@
   }
   function visibleOrders(s, u) {
     return s.pedidos.filter(
-      o => u.perfil !== 'comercial' || o.vendedorId === u.id
+      o => !commercialScope(u) || o.vendedorId === u.id
     )
   }
   function visibleClients(s, u) {
     return s.clientes.filter(
-      c => u.perfil !== 'comercial' || c.vendedorId === u.id
+      c => !commercialScope(u) || c.vendedorId === u.id
     )
   }
   function credit(s, o) {
@@ -1773,14 +1793,72 @@
     s.cadastrosVersion=1
     return s
   }
+  function monthlyReports(s, user, month) {
+    requireThat(/^\d{4}-(0[1-9]|1[0-2])$/.test(month), 'Selecione um mês válido.')
+    requireThat(user && user.ativo !== false && userModules(user).includes('relatorios'), 'Sem acesso aos relatórios.')
+    const inMonth = value => {
+      if (!value) return false
+      const date = String(value).length === 10 ? String(value) : localDate(new Date(value))
+      return date.slice(0,7) === month
+    }
+    const list = visibleOrders(s,user).filter(o => !commercialScope(user) || hasProfile(user,'qualidade','pd') || o.tipo !== 'amostra')
+    const ids = new Set(list.map(o=>o.id)), cards=[]
+    const add=(id,title,note,metrics,headers,rows)=>cards.push({id,title,note,metrics,headers,rows})
+    const currency=n=>(n/100).toFixed(2)
+    const sum=(rows,key)=>rows.reduce((n,r)=>n+Number(r[key]||0),0)
+    const commercial=hasProfile(user,'administrador','diretor','comercial','financeiro','fiscal')
+    if(commercial){
+      const created=list.filter(o=>inMonth(o.criadoEm) && o.tipo !== 'amostra')
+      add('pedidos','Pedidos do mês','Coorte pela criação. Situação atual dos pedidos; cancelados não compõem o valor.',[
+        ['Pedidos criados',created.length],['Cancelados hoje',created.filter(o=>o.status==='cancelado').length],
+        ['Valor não cancelado (R$)',currency(created.filter(o=>o.status!=='cancelado').reduce((n,o)=>n+orderTotal(o),0))]],
+        ['Pedido','Cliente','Criado em','Situação atual','Valor (R$)'],created.map(o=>[o.numero,o.clienteNome,o.criadoEm,labels[o.status]||o.status,currency(orderTotal(o))]))
+      const billed=list.filter(o=>inMonth(o.faturamento?.data))
+      add('faturamento','Faturamento registrado','Competência pela data de registro interno. Não representa emissão de NF-e.',
+        [['Registros',billed.length],['Valor (R$)',currency(billed.reduce((n,o)=>n+o.faturamento.valorCentavos,0))]],
+        ['Pedido','Referência','Data','Valor (R$)'],billed.map(o=>[o.numero,o.faturamento.referencia,o.faturamento.data,currency(o.faturamento.valorCentavos)]))
+      const receivables=s.recebiveis.filter(r=>ids.has(r.pedidoId))
+      const paid=receivables.filter(r=>r.status==='pago' && inMonth(r.recebidoEm))
+      const due=receivables.filter(r=>inMonth(r.vencimento) && r.status==='aberto')
+      add('recebimentos','Recebimentos e vencimentos','Recebidos pela data da baixa; em aberto são vencimentos do mês ainda abertos HOJE, não saldo histórico no fechamento.',
+        [['Baixas no mês',paid.length],['Recebido (R$)',currency(sum(paid,'valorCentavos'))],['Vencimentos ainda abertos (R$)',currency(sum(due,'valorCentavos'))]],
+        ['Pedido','Parcela','Evento','Data','Valor (R$)'],[...paid.map(r=>[get(s.pedidos,r.pedidoId).numero,r.parcelaNumero,'Recebido',r.recebidoEm,currency(r.valorCentavos)]),...due.map(r=>[get(s.pedidos,r.pedidoId).numero,r.parcelaNumero,'Ainda aberto',r.vencimento,currency(r.valorCentavos)])])
+      const dispatched=list.filter(o=>inMonth(o.despacho?.dataSaida))
+      add('logistica','Saídas e entregas','Coorte pela data de saída. Entrega mostra situação atual; pode ocorrer em outro mês.',
+        [['Despachos',dispatched.length],['Sem entrega confirmada',dispatched.filter(o=>!o.entrega).length]],
+        ['Pedido','Cliente','Saída','Entrega confirmada'],dispatched.map(o=>[o.numero,o.clienteNome,o.despacho.dataSaida,o.entrega?'Sim':'Não']))
+    }
+    if(hasProfile(user,'administrador','diretor','producao','qualidade','estoque','pd')){
+      const ops=s.ordens.filter(o=>ids.has(o.pedidoId))
+      const entries=ops.flatMap(op=>(op.apontamentos||[]).filter(a=>inMonth(a.data)).map(a=>({...a,op,kg:round(a.quantidade*op.pesoKg)})))
+      add('producao','Produção, perdas e sobras','Somente apontamentos registrados no mês. Quantidades convertidas para kg pelo peso congelado da OP; sobras não são produto bom.',
+        [['Apontamentos',entries.length],['Produzido (kg)',round(sum(entries,'kg'))],['Perdas (kg)',round(sum(entries,'perdasKg'))],['Sobras (kg)',round(sum(entries,'sobrasKg'))]],
+        ['OP','Produto','Data','Responsável','Bom (kg)','Perdas (kg)','Sobras (kg)'],entries.map(a=>[a.op.numero,a.op.produtoNome,a.data,a.usuario,a.kg,a.perdasKg,a.sobrasKg]))
+      const opIds=new Set(ops.map(o=>o.id))
+      const inspections=s.lotes.filter(l=>l.tipo==='produto' && opIds.has(l.opId)).flatMap(l=>(l.inspecoes||[]).filter(i=>inMonth(i.data)).map(i=>({...i,lote:l.codigo})))
+      add('qualidade','Inspeções de qualidade','Conta decisões pela data da inspeção, não pela criação do lote. Detalhe permite conferir responsável e resultado.',
+        [['Inspeções',inspections.length],['Reprovações',inspections.filter(i=>i.resultado==='reprovado').length]],
+        ['Lote','Data','Responsável','Resultado'],inspections.map(i=>[i.lote,i.data,i.usuario,i.resultado]))
+    }
+    if(hasProfile(user,'administrador','diretor')){
+      const events=s.auditoria.filter(a=>inMonth(a.data))
+      const counts=new Map()
+      for(const e of events){const key=JSON.stringify([e.usuario,e.acao]);counts.set(key,(counts.get(key)||0)+1)}
+      add('auditoria','Operações por responsável','Eventos registrados no mês. Contagens não medem produtividade nem incluem snapshots sensíveis.',
+        [['Eventos',events.length],['Responsáveis',new Set(events.map(a=>a.usuario)).size]],
+        ['Responsável','Operação','Quantidade'],[...counts].map(([key,count])=>[...JSON.parse(key),count]))
+    }
+    return {month,cards}
+  }
   function execute(state, user, action, payload = {}) {
     requireThat(
       user &&
         state.usuarios.some(
-          u => u.id === user.id && u.perfil === user.perfil && u.ativo
+          u => u.id === user.id && u.ativo
         ),
       'Sessão inválida ou usuário inativo.'
     )
+    user = state.usuarios.find(u => u.id === user.id)
     requireThat(can(user, action), 'Seu perfil não permite esta ação.')
     const s = validateState(clone(state)),
       now = new Date().toISOString()
@@ -1795,7 +1873,8 @@
         id: uid(),
         data: now,
         usuario: user.nome,
-        perfil: user.perfil,
+        perfil: userProfiles(user)[0],
+        perfis: userProfiles(user),
         acao: action,
         entidade: entity,
         antes: clone(previous ?? null),
@@ -1804,7 +1883,7 @@
     }
     const own = o =>
       requireThat(
-        user.perfil !== 'comercial' || o.vendedorId === user.id,
+        !commercialScope(user) || o.vendedorId === user.id,
         'Pedido de outro vendedor.'
       )
     const order = () => {
@@ -1816,10 +1895,10 @@
     }
     const requireSampleScope = o =>
       requireThat(
-        user.perfil === 'administrador' ||
+        hasProfile(user, 'administrador') ||
           (o.tipo === 'amostra'
-            ? user.perfil === 'qualidade'
-            : user.perfil !== 'qualidade'),
+            ? hasProfile(user, 'qualidade')
+            : userProfiles(user).some(p => p !== 'qualidade' && (permissions[action] || []).includes(p))),
         'Este perfil não pode operar este pedido.'
       )
     const op = () => {
@@ -1879,8 +1958,8 @@
         const x = payload.opId ? get(s.ordens, payload.opId) : null
         const o = get(s.pedidos, x?.pedidoId || payload.pedidoId)
         own(o)
-        const readable = x ? profiles[user.perfil].modules.includes('producao') : profiles[user.perfil].modules.includes('pedidos')
-        requireThat(user.perfil === 'administrador' || readable || (o.tipo === 'amostra' && profiles[user.perfil].modules.includes('amostras')), 'Acesso restrito à etiqueta deste pedido.')
+        const readable = x ? userModules(user).includes('producao') : userModules(user).includes('pedidos')
+        requireThat(hasProfile(user, 'administrador') || readable || (o.tipo === 'amostra' && userModules(user).includes('amostras')), 'Acesso restrito à etiqueta deste pedido.')
         const item = get(o.itens, x?.itemId || payload.itemId)
         const linkedOp = x || s.ordens.find(entry => entry.pedidoId === o.id && entry.itemId === item.id)
         target = x || item
@@ -1912,13 +1991,13 @@
           'Tipo de pedido inválido.'
         )
         requireThat(
-          user.perfil !== 'qualidade' || tipo === 'amostra',
+          !sampleOnly(user) || tipo === 'amostra',
           'A Qualidade só pode cadastrar amostras.'
         )
         const c = get(s.clientes, payload.clienteId)
         requireThat(c.ativo, 'Cliente inativo não pode receber pedidos.')
         requireThat(
-          user.perfil !== 'comercial' || c.vendedorId === user.id,
+          !commercialScope(user) || c.vendedorId === user.id,
           'Cliente fora da sua carteira.'
         )
         const due = date(payload.prazoEntrega, 'Prazo de entrega')
@@ -2787,7 +2866,7 @@
           ),
           endereco: text(payload.endereco, 'Endereço'),
           contato: text(payload.contato, 'Contato'),
-          vendedorId: user.perfil === 'comercial' ? user.id : 'vendedor',
+          vendedorId: hasProfile(user, 'comercial') ? user.id : 'vendedor',
           limiteCentavos: 0,
           exposicaoInicialCentavos: 0,
           situacaoFinanceira: 'regular',
@@ -3271,6 +3350,34 @@
         p.precoCentavos = Math.round(approvedKg * p.pesoKg)
         break
       }
+      case 'createUser': {
+        const nome = text(payload.nome, 'Nome')
+        const login = text(payload.login, 'Login').trim().toLowerCase()
+        requireThat(/^[a-z0-9._-]{3,80}$/.test(login), 'Login: use 3 a 80 letras sem acentos, números, ponto, hífen ou sublinhado.')
+        requireThat(!s.usuarios.some(u => u.login.trim().toLowerCase() === login), 'Login já cadastrado.')
+        const senha = text(payload.senha, 'Senha demonstrativa')
+        requireThat(senha.length >= 6, 'Informe pelo menos 6 caracteres na senha demonstrativa.')
+        requireThat(Array.isArray(payload.perfis) && payload.perfis.every(p => Object.prototype.hasOwnProperty.call(profiles,p)), 'Selecione perfis válidos.')
+        const perfis = [...new Set(payload.perfis)]
+        target = {id:uid(),nome,login,senha,perfis,perfil:perfis[0] || null,ativo:true}
+        s.usuarios.push(target)
+        before = null
+        break
+      }
+      case 'saveUserProfiles': {
+        const u = get(s.usuarios, payload.id)
+        requireThat(Array.isArray(payload.perfis) && payload.perfis.every(p => typeof p === 'string' && Object.prototype.hasOwnProperty.call(profiles, p)), 'Selecione perfis válidos.')
+        const assigned = [...new Set(payload.perfis)]
+        requireThat(!u.ativo || !hasProfile(u, 'administrador') || assigned.includes('administrador') ||
+          s.usuarios.some(other => other.id !== u.id && other.ativo && hasProfile(other, 'administrador')),
+          'Mantenha pelo menos um Administrador ativo.')
+        target = u
+        before = { id: u.id, nome: u.nome, perfis: userProfiles(u), ativo: u.ativo }
+        u.perfis = assigned
+        // Compatibilidade de apresentação; permissões usam exclusivamente perfis[].
+        u.perfil = assigned.includes(u.perfil) ? u.perfil : assigned[0] || null
+        break
+      }
       case 'toggleUser': {
         const u = get(s.usuarios, payload.id)
         requireThat(
@@ -3279,6 +3386,7 @@
         )
         target = u
         before = { id: u.id, ativo: u.ativo }
+        requireThat(!u.ativo || !hasProfile(u, 'administrador') || s.usuarios.some(other => other.id !== u.id && other.ativo && hasProfile(other, 'administrador')), 'Mantenha pelo menos um Administrador ativo.')
         u.ativo = !u.ativo
         break
       }
@@ -3305,7 +3413,7 @@
     audit(
       target?.numero || target?.codigo || target?.id,
       before,
-      action === 'toggleUser' ? { id: target.id, ativo: target.ativo } : target
+      ['toggleUser', 'saveUserProfiles', 'createUser'].includes(action) ? { id: target.id, nome: target.nome, ativo: target.ativo, perfis: userProfiles(target) } : target
     )
     s.revision++
     return { state: s, id: result || target?.id }
@@ -3616,6 +3724,10 @@
       'auditoria'
     ])
       requireThat(Array.isArray(s[key]), 'Arquivo de demonstração incompleto.')
+    for (const u of s.usuarios) {
+      if (!Array.isArray(u.perfis)) u.perfis = userProfiles(u)
+      requireThat(u.perfis.every(p => Object.prototype.hasOwnProperty.call(profiles,p)), 'Perfil de usuário inválido.')
+    }
     if(s.cadastrosVersion===1){
       const seen=new Set()
       requireThat(s.sequenciasCadastro && typeof s.sequenciasCadastro==='object','Contadores de cadastros ausentes.')
@@ -3654,9 +3766,11 @@
     registrationPrefix,
     nextRegistrationCode,
     VERSION,
+    monthlyReports,
     productSheetDraft,
     productSheetStale,
     profiles,
+    userProfiles, hasProfile, userModules, profileLabels, commercialScope, sampleOnly,
     labels,
     releases,
     permissions,

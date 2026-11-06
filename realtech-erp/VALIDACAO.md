@@ -1,3 +1,28 @@
+> **Evidência final v30:** 133 testes Node aprovados, zero falhas. Inclui criação de usuário/autorização/unicidade/auditoria, filtros mensais por ano/carteira/data de baixa, produção por apontamento, inspeções, mês vazio, botão exclusivo e renderização dos cards/CSV em contexto simulado. Sintaxe JS conferida. Sem nova homologação visual em navegador ou execução Flutter/API/MySQL nesta rodada.
+
+## 06/11/2026 — v30: cadastro de usuários e relatórios mensais
+
+- RN-USR-007 (solicitada e implementada para validação): somente Administrador cria usuário em Usuários > Novo usuário, com nome, login único normalizado, senha fictícia e múltiplos perfis opcionais. Conta ativa ao criar; sem perfis não opera módulos. Validação no comando, persistência local e auditoria sem senha; não representa cadastro real de produção.
+- RN-REL-001 (indicadores propostos para validação): mês/ano, cards de pedidos, faturamento, recebimentos/vencimentos, saídas/entregas, produção/perdas/sobras, inspeções e operações por responsável. Cada card expõe regra de apuração, contagens/valores e registros. CSV usa o mesmo mês e recorte autorizado, sem custo/fórmula/senha. Carteira é aplicada antes de agregar. Produção usa apontamentos individuais; baixa usa data do recebimento; inspeção usa data da decisão. Situações atuais são explicitadas, sem prometer saldo histórico.
+- RN-CAD-001 (reafirmada): manter Central/abas E cada cadastro no menu abaixo de P&D, compartilhando estado, IDs e comandos. Não duplicar tabelas ou fontes; arquitetura existente preservada.
+- Resumo para revisão da implantação: Sistema/Docs/RESUMO_TECNICO_IMPLANTACAO_V1.md, com fluxo ponta a ponta, pessoas observadas/alçadas a confirmar, perfis, regras, documentos e roteiro de apresentação.
+- Flutter/API/banco não alterados nesta rodada. Futuro: comando de usuário autorizado, login normalizado único, credenciais protegidas; consultas mensais autorizadas por evento/competência e mesmas projeções para tela/exportação. Sem DDL adicional necessário para a demonstração.
+- Aceite: admin cria conta e entra com ela; não-admin é rejeitado; login duplicado/curto e perfil inválido falham sem gravar; auditoria não contém senha. Relatórios isolam ano/mês/carteira, contabilizam parciais no período correto, mostram mês vazio e exportam os mesmos detalhes. Os cadastros continuam acessíveis pelas duas entradas.
+
+## 06/11/2026 — v29: múltiplos perfis no protótipo (RN-USR-006)
+
+Implementado a pedido de Edgar nas contas existentes: Usuários > Editar perfis abre seleção múltipla e prévia dos módulos combinados. Mantém IDs, nomes, logins, senhas demo, histórico, modo e chave localStorage. Perfis legados migram aditivamente para perfis[]; perfil singular fica apenas como compatibilidade de apresentação. Lista/login/cabeçalho/auditoria exibem atribuições combinadas.
+
+Menus, ações e verificações técnicas usam a união dos perfis. O comando reconsulta o usuário atual no estado, portanto uma cópia antiga/forjada não recupera acesso removido. Usuário inativo é bloqueado. Sem atribuições, conta permanece sem módulos. Só Administrador edita perfis; impede retirar o último Administrador ativo. Auditoria de acessos registra conjuntos anteriores/novos sem senha.
+
+Comercial mantém carteira mesmo ao acumular outras funções (Administrador mantém acesso amplo da demo). Comercial + Qualidade cria pedidos e amostras; Qualidade + Produção opera produção comercial e amostras conforme as atribuições. Não classificar pessoa permanentemente como Qualidade. Grants/denies individuais, permissões finas e autenticação de servidor seguem propostos para o sistema final; não foram implementados nesta tela simples.
+
+Aceite: como admin, editar Químico/P&D, manter P&D e marcar Qualidade; salvar, entrar com o mesmo login e conferir Fórmulas e Qualidade; remover Qualidade e conferir revogação; recarregar mantém escolhas. Testar também Comercial + Qualidade e transferência administrativa sem remover o último admin. Contas de demonstração não concedem acesso a sistema real.
+
+Evidência: 129 testes Node aprovados, zero falhas; sintaxe JS aprovada. Novos testes no arquivo existente tests/domain.test.cjs cobrem migração idempotente, união, auditoria sem segredo, persistência serializada, revogação/sessão forjada, inativação, último administrador, carteira, tipos de pedido, produção e captura dos checkboxes do editor. QA visual bloqueada: ferramenta de computador não conseguiu determinar com segurança a URL no Windows; interface ainda precisa da conferência visual do usuário.
+
+Impacto: protótipo implementado; Flutter/API seguem sem portabilidade; DDL N:N candidato anterior continua adequado e não foi aplicado. Arquivos existentes atualizados diretamente; nenhum ZIP novo ou documento adicional nesta rodada. O ZIP anterior é histórico da primeira consolidação e não contém esta implementação.
+
 # Validação da demonstração
 
 ## Atualização v17 — 13/10/2026

@@ -15,7 +15,7 @@ function registrationList(kind){
 }
 function registrationsView(){
   const kinds=registryKinds(),kind=kinds.includes(selectedId)?selectedId:kinds[0]
-  return intro('Central de cadastros','Alternativa com abas. Os acessos separados do menu Cadastros consultam os mesmos registros.')+
+  return intro('Central de cadastros','Use as abas desta central ou os itens separados no menu Cadastros. Ambos consultam e editam os mesmos registros.')+
     `<nav class="registry-tabs" aria-label="Tipos de cadastro">${kinds.map(k=>`<button type="button" class="ghost-btn ${kind===k?'registry-tab-active':''}" data-route="cadastros" data-id="${k}" ${kind===k?'aria-current="page"':''}>${D.registrationGroups[k].prefix} · ${esc(D.registrationGroups[k].label)}</button>`).join('')}</nav>`+
     (kind?registrationList(kind):notice('Nenhum cadastro disponível para este perfil.'))
 }
