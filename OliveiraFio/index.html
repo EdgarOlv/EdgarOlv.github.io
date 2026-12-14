@@ -1,0 +1,97 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fio — Comparação capilar</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1180px;padding:24px;background:#f4f6f5;color:#182e33;font:15px/1.5 system-ui}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #d3dedb;padding-bottom:16px}strong{font-size:25px;letter-spacing:-1px}strong:before{content:'◒';color:#008775;margin-right:8px}small,p,summary{color:#53696b}h1{font-size:clamp(27px,4vw,40px);letter-spacing:-1.6px;margin:24px 0 4px}h2{font-size:18px;margin:0 0 10px}p{margin:5px 0 14px}section,article{background:white;border:1px solid #dae4df;border-radius:17px;padding:19px;margin:14px 0}button,.file,select{display:inline-block;font:600 14px system-ui;background:white;color:#145952;border:1px solid #bbd4ce;border-radius:10px;cursor:pointer;padding:10px 14px}button:hover,.file:hover{background:#e3f5ef}.primary,button.active{background:#006e60;color:white}input{accent-color:#00796a;vertical-align:middle;max-width:100%}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}canvas{width:100%;display:block;border-radius:11px;background:#162c32;cursor:crosshair;margin:10px 0;touch-action:manipulation}#view{max-width:740px;margin:14px auto;touch-action:none}#status,#note{padding:10px 13px;background:#fff4df;color:#825218;border-radius:9px;margin:12px 0}b{color:#006e60}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}article{background:#e9f5f1;margin:0;border:0}output{display:block;font-size:clamp(20px,3vw,31px);font-weight:650}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:10px 5px;border-bottom:1px solid #dde6e3}td:first-child,th:first-child{text-align:left}summary{cursor:pointer}label{font-size:14px}#slide{width:100%}footer{font-size:13px;color:#486063}
+@media(max-width:660px){body{padding:10px}section,article{padding:11px}.grid,.cards{gap:6px}article{font-size:12px}table{font-size:12px}.file,button{padding:9px}.cards{grid-template-columns:1fr 1fr}.cards article:last-child{grid-column:span 2}}
+@media print{body{padding:0;background:white}nav,button,.file,input,select,#controls,details{display:none}canvas{max-height:260px;object-fit:contain}section{break-inside:avoid}h1{font-size:23px}}
+</style>
+<header><strong>Fio <small> / análise capilar</small></strong><nav><small>● Processamento local</small><button onclick="demo()">Ver exemplo</button><button onclick="location.reload()">Limpar</button></nav></header>
+<h1>Comparação fotográfica</h1>
+<p>Compare a mesma região em duas datas e confira o efeito da iluminação. As fotos ficam nesta aba.</p>
+<section><h2>01 &nbsp; Fotos e alinhamento</h2>
+<nav><label class="file primary">+ Antes<input hidden type=file accept="image/*" onchange="loadFile(this,0)"></label><label class="file primary">+ Depois<input hidden type=file accept="image/*" onchange="loadFile(this,1)"></label><label class=file>Dividir montagem ao meio<input hidden type=file accept="image/*" onchange="loadFile(this,2)"></label><button onclick="resetPts()">Refazer pontos</button></nav>
+<div id="status" role="status"></div>
+<div class=grid><div><b>ANTES</b><canvas id=a></canvas><input type=date aria-label="Data anterior" id=d0 onchange="dates()"></div><div><b>DEPOIS</b><canvas id=b></canvas><input type=date aria-label="Data posterior" id=d1 onchange="dates()"></div></div>
+<small id=days></small>
+<p>Em cada foto, clique em dois pontos bem separados, na mesma ordem. Exemplo para vista posterior, primeiro onde a orelha da esquerda encontra a cabeça e depois o ponto equivalente à direita. Um terceiro clique reinicia essa foto.</p>
+<small id=geo></small></section>
+<main hidden id=result>
+<section><h2>02 &nbsp; Região e iluminação</h2>
+<p>Toque no centro da área que quer medir. A elipse branca delimita a análise. Para nivelar, marque uma referência uniforme que deveria ter a mesma cor nas duas fotos, como um cartão cinza ou trecho liso da parede. Evite cabelo e reflexos.</p>
+<nav><button id=area class=active onclick="mode(0)">Posicionar elipse</button><button id=ref onclick="mode(1)">Marcar referência</button><button onclick="ref=null;mode(0);compute()">Remover referência</button></nav>
+<canvas id=view></canvas>
+<input type=range id=slide min=0 max=100 value=50 aria-label="Divisor antes e depois" oninput="paint()">
+<div class=row><select id=styleView onchange="paint()" aria-label="Visualização"><option>Antes | Depois</option><option>Sobreposição 50%</option><option>Mapa de mudanças</option><option>Máscara de pixels escuros</option></select><label><input type=checkbox id=correct checked onchange="paint()"> Exibir correção quando disponível</label></div>
+<p id=legend></p>
+<div id=controls class=row><label>Largura <input id=rx type=range min=2 max=49 value=17 oninput="compute()"></label><label>Altura <input id=ry type=range min=2 max=49 value=11 oninput="compute()"></label><label>Limiar <input id=t type=range min=10 max=245 value=90 oninput="compute()"> <b id=tv></b></label></div>
+<div id=note></div><small id=cal></small></section>
+<section><h2>03 &nbsp; Pixels escuros na elipse</h2><p id=method></p><div class=cards><article>Antes<output id=v0></output></article><article>Depois<output id=v1></output></article><article>Variação<output id=delta></output></article></div>
+<table><thead><tr><th>Indicador</th><th>Antes</th><th>Depois bruto</th><th>Depois corrigido</th></tr></thead><tbody id=rows></tbody></table>
+<p id=effect></p><details><summary>Como interpretar os números</summary><p>Luma = 0,299 R + 0,587 G + 0,114 B, de 0 a 255. Cada pixel abaixo do limiar conta como escuro. Use a máscara para conferir a seleção. As linhas ±10 mostram se a conclusão depende do limiar. Contraste é o desvio padrão da luma. A referência ajusta cada canal do depois pela razão entre médias RGB locais, com limite de 0,5 a 2. Isso não corrige sombras locais, perspectiva ou diferenças de penteado. O alinhamento usa rotação, escala uniforme e translação. Apenas pixels válidos nas duas fotos entram no cálculo.</p></details>
+<nav><button class=primary onclick="window.print()">Imprimir / salvar PDF</button><button onclick="csv()">Exportar CSV</button></nav></section></main>
+<footer>Fio · Protótipo experimental para cabelo escuro sobre pele mais clara. Sombra também conta como escuro. Os percentuais não medem fios/cm², crescimento ou eficácia terapêutica. Padronize corte, penteado, luz e ângulo. Fechar a aba descarta a análise. Proteja os relatórios exportados.</footer>
+<script>
+const $=id=>document.getElementById(id),ctx=c=>c.getContext('2d',{willReadFrequently:true}),W=800,H=600,make=()=>{let c=document.createElement('canvas');c.width=W;c.height=H;return c}
+let pics=[null,null],pts=[[],[]],sample=false,ref=null,tool=0,center=[400,315],A,B,C,gain,valid,stats,seq=0
+const canv=[$('a'),$('b')],view=$('view'),num=id=>+$ (id).value,fmt=n=>n.toFixed(1).replace('.',','),diff=n=>(n>0?'+':'')+fmt(n)+' p.p.'
+for(let [i,c] of [...canv,view].entries()){c.width=W;c.height=H;if(i<2)c.onclick=e=>{if(!pics[i])return;if(pts[i].length==2)pts[i]=[];pts[i].push(pos(c,e));ref=null;align()}}
+function pos(c,e){let r=c.getBoundingClientRect();return [Math.floor((e.clientX-r.left)*W/r.width),Math.floor((e.clientY-r.top)*H/r.height)]}
+function dates(){let a=$('d0').value,b=$('d1').value;$('days').textContent=a&&b?(b<a?'Confira a ordem das datas':a+' → '+b+' · '+(Date.parse(b)-Date.parse(a))/86400000+' dias'):''}
+function fit(img,x,w){let c=make(),s=Math.min(W/w,H/img.height);ctx(c).drawImage(img,x,0,w,img.height,(W-w*s)/2,(H-img.height*s)/2,w*s,img.height*s);return c}
+async function loadFile(el,i){let file=el.files[0];if(!file)return;el.value='';let n=seq;try{let im=await createImageBitmap(file);if(n!==seq)return;if(sample){pics=[null,null];sample=false}
+if(i==2)pics=[0,1].map(k=>fit(im,k*im.width/2,im.width/2));else pics[i]=fit(im,0,im.width);im.close();resetPts()}catch{alert('Falha ao abrir. Tente uma imagem JPG ou PNG.')}}
+function resetPts(){pts=[[],[]];ref=null;center=[400,315];mode(0);align()}
+function align(){
+$('result').hidden=true;$('geo').textContent=''
+canv.forEach((c,i)=>{let g=ctx(c);g.clearRect(0,0,W,H);g.fillStyle='#bed4cf';g.font='24px system-ui';g.textAlign='center';if(pics[i])g.drawImage(pics[i],0,0);else g.fillText(i?'Selecione o depois':'Selecione o antes',400,300)
+pts[i].forEach(([x,y],k)=>{g.fillStyle='#ffce63';g.beginPath();g.arc(x,y,17,0,7);g.fill();g.fillStyle='#132e35';g.fillText(k+1,x,y+8)})})
+let msg=s=>$('status').textContent=(sample?'Exemplo sintético · ':'')+s
+if(!pics.every(Boolean))return msg('Carregue duas fotos ou uma montagem lado a lado. Para explorar, use “Ver exemplo”.')
+if(pts.some(p=>p.length<2))return msg('Marque os pontos correspondentes. Antes '+pts[0].length+'/2 · Depois '+pts[1].length+'/2')
+let [[a,b],[c,d]]=pts,ang=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]),len=(a,b)=>Math.hypot(b[1]-a[1],b[0]-a[0])
+if(Math.min(len(a,b),len(c,d))<60)return msg('Pontos muito próximos. Escolha referências mais distantes.')
+let s=len(a,b)/len(c,d),r=ang(a,b)-ang(c,d),g=ctx(make());g.translate(...a);g.rotate(r);g.scale(s,s);g.translate(-c[0],-c[1]);g.drawImage(pics[1],0,0)
+A=ctx(pics[0]).getImageData(0,0,W,H);B=g.getImageData(0,0,W,H)
+msg(sample?'Dados simulados, sem valor clínico.':'Confira o alinhamento em Sobreposição antes de interpretar.')
+$('geo').textContent='Escala '+fmt(s*100)+'% · Rotação '+fmt(r*180/Math.PI)+'° · Grade 800 × 600'
+$('result').hidden=false;compute()}
+function mode(n){tool=n;$('area').classList.toggle('active',!n);$('ref').classList.toggle('active',!!n)}
+view.onclick=e=>{if(tool){ref=pos(view,e);mode(0)}else center=pos(view,e);compute()}
+const lum=(d,i)=>.299*d[i]+.587*d[i+1]+.114*d[i+2],ok=i=>A.data[i+3]===255&&B.data[i+3]===255
+function each(x,y,w,h,fn){for(let j=y-h;j<=y+h;j++)for(let k=x-w;k<=x+w;k++)if(((j-y)/h)**2+((k-x)/w)**2<=1)fn(k>=0&&k<W&&j>=0&&j<H?4*(j*W+k):-1,k,j)}
+function compute(){
+let warn=[],t=num('t'),u=num('rx')*8,v=num('ry')*6;gain=null;C=B;$('tv').textContent=t
+if(ref){let sums=[0,0,0,0,0,0],n=0;each(...ref,12,12,i=>{if(ok(i)){n++;for(let j=0;j<3;j++){sums[j]+=A.data[i+j];sums[j+3]+=B.data[i+j]}}})
+if(n<400||sums.some(z=>z/n<15||z/n>248))warn.push('Referência inválida ou extrema. Selecione outro ponto.')
+else{gain=sums.slice(0,3).map((z,j)=>z/sums[j+3]);if(gain.some(z=>z<.5||z>2)){warn.push('Ajuste extremo limitado. Revise a referência.');gain=gain.map(z=>Math.max(.5,Math.min(2,z)))}
+C=new ImageData(B.data.slice(),W,H);for(let i=0;i<C.data.length;i+=4)for(let j=0;j<3;j++)C.data[i+j]*=gain[j]}}
+else warn.push('Sem nivelamento. Marque uma referência para comparar o resultado corrigido.')
+let total=0,n=0,arr=[A,B,C],m=arr.map(()=>[0,0,0,0,0])
+each(...center,u,v,i=>{total++;if(!ok(i))return;n++;for(let k=0;k<3;k++){let l=lum(arr[k].data,i),z=m[k];z[0]+=l<t;z[1]+=l<t-10;z[2]+=l<t+10;z[3]+=l;z[4]+=l*l}})
+valid=n/total>=.95;if(!valid)warn.push('Menos de 95% em comum. Reposicione ou reduza a elipse.')
+$('cal').textContent='Área comum '+fmt(n/total*100)+'% · '+n+' pixels'+(gain?' · Ganhos RGB '+gain.map(z=>z.toFixed(3)).join(' / '):'')
+stats=m.map(z=>[...z.slice(0,3).map(q=>100*q/n),z[3]/n,Math.sqrt(Math.max(0,z[4]/n-(z[3]/n)**2))])
+let [a,b,c]=stats,k=gain?c:b,D=k[0]-a[0]
+if(valid&&Math.min(...[0,1,2].map(i=>k[i]-a[i]))<0&&Math.max(...[0,1,2].map(i=>k[i]-a[i]))>0)warn.push('O sentido da variação muda com o limiar.')
+$('note').textContent=warn.join(' ')||'Correção aplicada. Confira se a referência coincide nas duas fotos.'
+$('method').textContent=(sample?'SIMULAÇÃO · ':'')+(gain?'Comparação corrigida':'Comparação bruta')+' · Luma abaixo de '+t+' · Centro '+center.join(', ')+' · Raios '+u+' × '+v+' px'
+;['v0','v1','delta'].forEach((id,i)=>$(id).textContent=valid?[fmt(a[0])+'%',fmt(k[0])+'%',diff(D)][i]:'—')
+$('rows').innerHTML=valid?['Escuros (%)','Limiar '+(t-10)+' (%)','Limiar '+(t+10)+' (%)','Luma média','Contraste'].map((s,i)=>'<tr><td>'+s+'</td>'+stats.map((z,j)=>'<td>'+(j===2&&!gain?'—':fmt(z[i]))+'</td>').join('')+'</tr>').join(''):''
+$('effect').textContent=valid?'Variação bruta de '+diff(b[0]-a[0])+(gain?'. A correção alterou essa diferença em '+diff(c[0]-b[0])+'.':' .'):'Medição indisponível.'
+paint()}
+function paint(){
+let g=ctx(view),d=$('correct').checked?C:B,p=num('slide')*8,m=$('styleView').selectedIndex,t=num('t'),im=new ImageData(W,H),o=im.data
+for(let i=0;i<o.length;i+=4){if(!ok(i))continue;let z=i/4%W<p?A.data:d.data;o[i+3]=255
+for(let j=0;j<3;j++)o[i+j]=m==1?(A.data[i+j]+d.data[i+j])/2:z[i+j]
+if(m==2||m==3){let a=lum(A.data,i)<t,b=lum(d.data,i)<t;if(m==2&&a!=b)o.set(b?[19,218,179]:[255,151,75],i);if(m==3&&lum(z,i)<t)o.set([19,218,179],i)}}
+g.putImageData(im,0,0)
+function ring([x,y],u,v,col){g.beginPath();g.ellipse(x,y,u,v,0,0,7);g.strokeStyle='#0009';g.lineWidth=5;g.stroke();g.strokeStyle=col;g.lineWidth=2;g.stroke()}
+ring(center,num('rx')*8,num('ry')*6,'white');if(ref)ring(ref,12,12,'#ffcc33')
+$('slide').disabled=m==1||m==2
+if(!$('slide').disabled){g.fillStyle='white';g.fillRect(p,0,2,H)}
+$('legend').textContent=['Esquerda antes · Direita depois. Arraste a barra para comparar.','Confira se os contornos coincidem.','Verde indica pixels que ficaram escuros. Laranja indica os que ficaram claros.','Verde indica pixels abaixo do limiar. Esquerda antes · Direita depois.'][m]+(gain&&d===C?' Depois corrigido.':' Depois bruto.')+' A tabela mostra ambas as versões.'}
+function csv(){if(!valid)return alert('Revise a região.');let s=['status;data_antes;data_depois;versao;limiar;escuros_pct;menos10_pct;mais10_pct;luma;contraste;centro;raios;ganhos_RGB;pontos;referencia',...stats.slice(0,gain?3:2).map((z,i)=>[sample?'simulado':'experimental',$('d0').value,$('d1').value,['antes','depois','corrigido'][i],num('t'),...z.map(fmt),center.join('/'),[num('rx')*8,num('ry')*6].join('/'),gain?.join('/'),JSON.stringify(pts),ref?.join('/')].join(';'))].join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+s],{type:'text/csv'}));a.download='fio.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function demo(){seq++;sample=true;let c=make(),g=ctx(c);g.fillStyle='#ccc';g.fillRect(0,0,W,H);g.fillStyle='#302926';g.beginPath();g.ellipse(400,300,230,285,0,0,7);g.fill();let grad=g.createRadialGradient(400,315,5,400,315,176);grad.addColorStop(0,'#e6b894');grad.addColorStop(1,'#302926');g.fillStyle=grad;g.fillRect(220,130,360,370)
+let seed=19,R=()=>((seed=seed*16807%2147483647)/2147483647);g.strokeStyle='#201516a0';for(let i=0;i<5500;i++){let x=240+R()*320,y=140+R()*320;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+12,y-5,x+25,y+R()*12);g.stroke()}
+let e=make(),h=ctx(e);h.drawImage(c,0,0);h.fillStyle='#0003';h.fillRect(0,0,W,H);pics=[c,e];pts=[[[170,300],[630,300]],[[170,300],[630,300]]];ref=[90,90];center=[400,315];$('t').value=90;$('rx').value=17;$('ry').value=11;$('d0').value=$('d1').value='';dates();mode(0);align();$('status').textContent+=' Mesma imagem com escurecimento de 20% no depois. Compare as duas colunas.'}
+align()
+</script></html>
